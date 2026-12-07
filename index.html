@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Living Code Portrait</title>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:#000;color:#eee;font:16px/1.5 system-ui,sans-serif;text-align:center}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font:700 1.5rem ui-monospace,monospace;margin:0 0 12px}
+canvas{width:100%;touch-action:none;border-radius:12px;display:block;cursor:crosshair}
+button,label{display:inline-block;margin:6px 4px;padding:10px 16px;border:1px solid #c6f24e;border-radius:8px;background:#000;color:#c6f24e;font:inherit;cursor:pointer}
+input[type=file]{position:absolute;opacity:0;width:1px}
+.o input,select{font:inherit;max-width:140px;vertical-align:middle}
+label:focus-within,button:focus-visible{outline:2px solid #fff}
+</style>
+</head>
+<body>
+<main>
+<h1>Living code portrait</h1>
+<canvas id="c" width="600" height="750" aria-label="Animated text portrait"></canvas>
+<label>Choose photo<input id="f" type="file" accept="image/*"></label>
+<button id="v">Save image</button>
+<div><label class="o">Detail <input id="d" type="range" min="4" max="12" value="10"></label></div>
+<div><label class="o">Style <select id="m"><option value="o">Original</option><option value="g">Matrix green</option><option value="b">Black and white</option></select></label>
+<label class="o">Your text <input id="t" type="text" maxlength="30" placeholder="your name"></label></div>
+<p id="s" aria-live="polite">Move your finger or cursor over the portrait.</p>
+</main>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),s=document.getElementById('s');
+const W=600,H=750,chars=' .-=+*!?71%80@';
+let S=6,mode='o',word='',n=0;
+const src=document.createElement('canvas'),full=document.createElement('canvas');full.width=W;full.height=H;
+const fg=full.getContext('2d');
+const g=src.getContext('2d',{willReadFrequently:true});
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cells=[],eyes=[[.39,.42],[.61,.42]],p={x:W/2,y:H/2,on:false},look={x:0,y:0};
+
+function vivid(r,g,b){
+  const a=(r+g+b)/3,f=v=>Math.round(Math.max(0,Math.min(255,(a+(v-a)*1.35)*1.2+25)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+function sample(){
+  src.width=Math.ceil(W/S);src.height=Math.ceil(H/S);
+  g.drawImage(full,0,0,src.width,src.height);n=0;
+  const d=g.getImageData(0,0,src.width,src.height).data;cells=[];
+  for(let j=0;j<src.height;j++)for(let i=0;i<src.width;i++){
+    const k=(j*src.width+i)*4,r=d[k],gr=d[k+1],b=d[k+2],l=(.3*r+.59*gr+.11*b)/255;
+    if(l>.07)cells.push({x:i*S+S/2,y:j*S+S/2,ox:0,oy:0,l,i:n++,col:mode==='g'?`rgb(0,${Math.round(60+l*195)},60)`:mode==='b'?`hsl(0,0%,${Math.round(20+l*80)}%)`:vivid(r,gr,b)});
+  }
+}
+function demo(){
+  const w=W,h=H,g=fg;
+  const oval=(a,b,rx,ry,col)=>{g.fillStyle=col;g.beginPath();g.ellipse(a*w,b*h,rx*w,ry*h,0,0,7);g.fill()};
+  g.fillStyle='#000';g.fillRect(0,0,w,h);
+  oval(.5,1.02,.42,.24,'#3b8f9e');oval(.5,.4,.33,.31,'#6b3f2a');
+  oval(.5,.45,.25,.27,'#e8b08a');oval(.5,.22,.26,.09,'#6b3f2a');
+  for(const [a,b] of eyes){oval(a,b,.06,.022,'#fff');oval(a,b,.026,.02,'#241810')}
+  oval(.5,.52,.025,.035,'#c98a68');oval(.5,.61,.09,.018,'#b8404c');
+  sample();
+}
+function frame(t){
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.font=`900 ${S+2}px ui-monospace,monospace`;x.textAlign='center';x.textBaseline='middle';
+  const tx=p.on?(p.x/W-.5):0,ty=p.on?(p.y/H-.5):0;
+  look.x+=(tx-look.x)*.08;look.y+=(ty-look.y)*.08;
+  const breath=calm?1:1+Math.sin(t/900)*.012;
+  for(const q of cells){
+    const l=q.l,col=q.col,y=q.y;
+    if(p.on){
+      const vx=q.x-p.x,vy=q.y-p.y,n=Math.hypot(vx,vy);
+      if(n<90&&n>0){q.ox+=vx/n*(90-n)*.16;q.oy+=vy/n*(90-n)*.16}
+    }
+    q.ox*=.85;q.oy*=.85;
+    const depth=l*22;
+    const X=W/2+(q.x-W/2)*breath+look.x*depth+q.ox;
+    const Y=H+(y-H)*breath+look.y*depth+q.oy;
+    x.fillStyle=col;
+    x.globalAlpha=.4;x.fillRect(X-S/2,Y-S/2,S,S);x.globalAlpha=1;
+    x.fillText(word?word[q.i%word.length]:chars[Math.min(chars.length-1,Math.floor(l*chars.length))],X,Y);
+  }
+  requestAnimationFrame(frame);
+}
+function pos(ev){const r=c.getBoundingClientRect();return{x:(ev.clientX-r.left)*W/r.width,y:(ev.clientY-r.top)*H/r.height}}
+c.onpointermove=ev=>{p={...pos(ev),on:true}};
+c.onpointerleave=c.onpointercancel=()=>p.on=false;
+c.onpointerdown=c.onpointermove;
+document.getElementById('f').onchange=ev=>{
+  const file=ev.target.files[0];if(!file)return;
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{
+    const w=W,h=H,g=fg,k=Math.max(w/img.width,h/img.height);
+    g.fillStyle='#000';g.fillRect(0,0,w,h);
+    g.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k);
+    sample();scatter();URL.revokeObjectURL(url);
+    s.textContent='Move your finger or cursor over the portrait.';
+  };
+  img.onerror=()=>s.textContent='That file could not be opened. Try a JPG or PNG.';
+  img.src=url;
+};
+function scatter(){if(!calm)for(const q of cells){q.ox=(Math.random()-.5)*W*1.5;q.oy=(Math.random()-.5)*H*1.5}}
+const $=i=>document.getElementById(i);
+$('d').oninput=e=>{S=16-e.target.value;sample()};
+$('m').onchange=e=>{mode=e.target.value;sample()};
+$('t').oninput=e=>word=Array.from(e.target.value.replace(/\s/g,''));
+$('v').hidden=true;
+(async()=>{
+  const dl=await window.claude?.use('downloads');if(!dl)return;
+  $('v').hidden=false;
+  $('v').onclick=()=>c.toBlob(async b=>{
+    try{await dl.save({filename:'portrait.png',data:b});s.textContent='Image saved.'}
+    catch(e){s.textContent='Image was not saved. Tap Save image to try again.'}
+  });
+})();
+demo();scatter();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
